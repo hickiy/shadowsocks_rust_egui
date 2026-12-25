@@ -13,6 +13,10 @@ if [[ -z "$VERSION" ]]; then
     echo "无法从 Cargo.toml 读取 workspace 版本" >&2
     exit 1
 fi
+if [[ -n "${GITHUB_REF_NAME:-}" && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+    echo "Release tag must match the workspace version: v$VERSION" >&2
+    exit 1
+fi
 
 ARCH_LABEL="${MACOS_ARCH:-$(uname -m)}"
 DIST_DIR="$ROOT/dist"

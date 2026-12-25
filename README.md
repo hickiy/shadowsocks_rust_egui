@@ -109,6 +109,16 @@ cargo test --workspace
 
 可通过 `MACOS_TARGET=aarch64-apple-darwin`、`MACOS_ARCH=arm64` 显式指定构建目标与命名；`SKIP_BUILD=1` 可复用已有 release 二进制。
 
+### Windows 便携包
+
+在 Windows PowerShell 中执行：
+
+```powershell
+.\scripts\package-windows.ps1
+```
+
+脚本会构建 release exe，并生成包含 exe、`README.md`、`LICENSE` 与字体许可证的 ZIP 包及 SHA-256 校验文件，产物位于 `dist/`。推送与 workspace 版本一致的 `v*` 标签会由 GitHub Actions 构建 Windows ZIP 与 macOS DMG、生成统一校验清单，并创建包含自动生成发布说明的正式 GitHub Release。
+
 ## 使用
 
 1. 启动 `ss-client`，在空状态页点击“添加节点”或“导入 SIP002”。
