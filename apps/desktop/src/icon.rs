@@ -91,11 +91,30 @@ fn point_in_polygon(x: f32, y: f32, polygon: &[(f32, f32)]) -> bool {
 }
 
 pub fn egui_icon() -> eframe::egui::IconData {
+    #[cfg(target_os = "macos")]
+    let size = 512;
+    #[cfg(not(target_os = "macos"))]
     let size = 64;
+    #[cfg(target_os = "macos")]
+    let rgba = {
+        let inner = size * 4 / 5;
+        let offset = (size - inner) / 2;
+        let image = rgba_icon(inner, false);
+        let mut padded = vec![0; (size * size * 4) as usize];
+        for y in 0..inner {
+            let src = (y * inner * 4) as usize;
+            let dst = (((y + offset) * size + offset) * 4) as usize;
+            padded[dst..dst + (inner * 4) as usize]
+                .copy_from_slice(&image[src..src + (inner * 4) as usize]);
+        }
+        padded
+    };
+    #[cfg(not(target_os = "macos"))]
+    let rgba = rgba_icon(size, false);
     eframe::egui::IconData {
         width: size,
         height: size,
-        rgba: rgba_icon(size, false),
+        rgba,
     }
 }
 
@@ -117,5 +136,17 @@ mod tests {
         let idle = rgba_icon(32, false);
         let connected = rgba_icon(32, true);
         assert_ne!(idle, connected);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn dock_icon_has_standard_transparent_margin() {
+        let icon = egui_icon();
+        let alpha = |x: usize, y: usize| icon.rgba[(y * icon.width as usize + x) * 4 + 3];
+        let center = icon.width as usize / 2;
+        assert_eq!(alpha(center, 0), 0);
+        assert_eq!(alpha(center, (icon.width as usize * 9) / 100), 0);
+        assert_eq!(alpha(center, (icon.width as usize * 11) / 100), 255);
+        assert_eq!(alpha(center, center), 255);
     }
 }

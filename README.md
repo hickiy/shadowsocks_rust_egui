@@ -14,7 +14,7 @@
 - 在 `127.0.0.1` 启动 SOCKS5（默认 `10808`）与 HTTP（默认 `1080`）本地代理。
 - 连接时按需设置系统代理（Windows WinINet / macOS 网络服务），断开 / 退出时精确恢复原设置。
 - 系统代理支持 PAC 模式（默认）与手动代理模式：PAC 模式在连接期间通过 `127.0.0.1` 临时端口提供本地 PAC 脚本，Windows 写入 `AutoConfigURL`，macOS 写入自动代理配置（AutoProxy URL），同时设置 HTTP/HTTPS 代理作为回退。
-- PAC 白名单规则：仅命中规则的域名走代理，其余直连；支持通配符（如 `*.example.com`、`192.168.*`）与 `<local>`。设置页使用与手动代理绕过列表相同的多行文本框编辑，延迟测试地址的主机自动加入白名单且不可删除。
+- PAC 白名单规则：仅命中规则的域名走代理，其余直连；支持任意位置的通配符（如 `*.example.com`、`github.*.com`、`192.168.*`）与 `<local>`。设置页使用与手动代理绕过列表相同的多行文本框编辑，延迟测试地址的主机自动加入白名单且不可删除；连接中修改规则后需重新连接。
 - 系统代理恢复日志：进程异常退出后，下次启动自动识别并恢复；被外部修改的项不覆盖，其余项仍按快照恢复。
 - 密码保存到系统凭据库（Windows Credential Manager / macOS Keychain），不写入配置文件。
 - 延迟探测、日志查看、托盘、关闭到托盘、单实例、开机启动（Windows `Run` 注册表项 / macOS LaunchAgent）。
@@ -96,7 +96,7 @@ cargo test --workspace
 
 ### macOS 安装包
 
-在 macOS 上执行：
+在 macOS 上安装 Xcode 命令行工具（包含 Swift），然后执行：
 
 ```sh
 ./scripts/package-macos.sh

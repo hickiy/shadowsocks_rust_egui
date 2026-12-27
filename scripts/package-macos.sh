@@ -53,7 +53,7 @@ mkdir -p "$CONTENTS_DIR/MacOS" "$RESOURCES_DIR" "$ICONSET_DIR"
 cp "$BIN_PATH" "$CONTENTS_DIR/MacOS/$EXECUTABLE"
 chmod 755 "$CONTENTS_DIR/MacOS/$EXECUTABLE"
 
-sips -s format png "$ROOT/assets/ss-client.ico" --out "$ICON_SOURCE" >/dev/null
+swift "$ROOT/scripts/macos-icon.swift" "$ROOT/assets/ss-client.ico" "$ICON_SOURCE"
 make_icon() {
     local size="$1"
     local name="$2"

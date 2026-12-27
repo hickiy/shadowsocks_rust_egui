@@ -129,12 +129,13 @@ mod tests {
             1080,
             &[
                 "*.example.com".to_owned(),
+                "GitHub.*.com".to_owned(),
                 "example.org".to_owned(),
                 "<local>".to_owned(),
             ],
         );
         assert!(script.contains(
-            "if (shExpMatch(host, \"*.example.com\") || shExpMatch(host, \"example.org\") || isPlainHostName(host)) return \"PROXY 127.0.0.1:1080\";"
+            "if (shExpMatch(host, \"*.example.com\") || shExpMatch(host, \"github.*.com\") || shExpMatch(host, \"example.org\") || isPlainHostName(host)) return \"PROXY 127.0.0.1:1080\";"
         ));
         assert!(script.contains("return \"DIRECT\";"));
         assert!(
@@ -155,6 +156,92 @@ mod tests {
         let script = generate_pac_script(1080, &["evil\"; alert(1); //".to_owned()]);
         assert!(script.contains(r#"shExpMatch(host, "evil\"; alert(1); //")"#));
         assert!(!script.contains("host, \"evil\";"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_pac_matches_wildcard_in_middle_of_host() {
+        use std::{ffi::c_void, ptr};
+
+        type CfRef = *const c_void;
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            fn CFStringCreateWithBytes(
+                allocator: CfRef,
+                bytes: *const u8,
+                len: isize,
+                encoding: u32,
+                external: bool,
+            ) -> CfRef;
+            fn CFURLCreateWithString(allocator: CfRef, string: CfRef, base: CfRef) -> CfRef;
+            fn CFArrayGetValueAtIndex(array: CfRef, index: isize) -> CfRef;
+            fn CFDictionaryGetValue(dictionary: CfRef, key: CfRef) -> CfRef;
+            fn CFEqual(a: CfRef, b: CfRef) -> bool;
+            fn CFRelease(value: CfRef);
+        }
+        #[link(name = "CFNetwork", kind = "framework")]
+        unsafe extern "C" {
+            fn CFNetworkCopyProxiesForAutoConfigurationScript(
+                script: CfRef,
+                url: CfRef,
+                error: *mut CfRef,
+            ) -> CfRef;
+            static kCFProxyTypeKey: CfRef;
+            static kCFProxyTypeHTTP: CfRef;
+            static kCFProxyTypeNone: CfRef;
+        }
+
+        unsafe fn string(value: &str) -> CfRef {
+            unsafe {
+                CFStringCreateWithBytes(
+                    ptr::null(),
+                    value.as_ptr(),
+                    value.len() as isize,
+                    0x0800_0100,
+                    false,
+                )
+            }
+        }
+
+        let script = generate_pac_script(1080, &["GitHub.*.com".to_owned()]);
+        unsafe {
+            let script = string(&script);
+            assert!(!script.is_null());
+            for (host, proxied) in [
+                ("github.foo.com", true),
+                ("GITHUB.bar.com", true),
+                ("github.com", false),
+                ("xgithub.foo.com", false),
+            ] {
+                let url_string = string(&format!("http://{host}/"));
+                let url = CFURLCreateWithString(ptr::null(), url_string, ptr::null());
+                assert!(!url.is_null());
+                let mut error = ptr::null();
+                let proxies =
+                    CFNetworkCopyProxiesForAutoConfigurationScript(script, url, &mut error);
+                assert!(
+                    error.is_null() && !proxies.is_null(),
+                    "PAC evaluation failed for {host}"
+                );
+                let proxy = CFArrayGetValueAtIndex(proxies, 0);
+                let proxy_type = CFDictionaryGetValue(proxy, kCFProxyTypeKey);
+                assert!(
+                    CFEqual(
+                        proxy_type,
+                        if proxied {
+                            kCFProxyTypeHTTP
+                        } else {
+                            kCFProxyTypeNone
+                        }
+                    ),
+                    "unexpected PAC result for {host}"
+                );
+                CFRelease(proxies);
+                CFRelease(url);
+                CFRelease(url_string);
+            }
+            CFRelease(script);
+        }
     }
 
     #[tokio::test]

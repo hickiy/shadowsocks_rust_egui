@@ -199,6 +199,8 @@ impl DesktopApp {
         controller: ControllerClient,
         single_instance: Option<SingleInstance>,
     ) -> Self {
+        #[cfg(target_os = "macos")]
+        crate::macos_reopen::install(&cc.egui_ctx);
         install_fonts(&cc.egui_ctx);
         cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
@@ -1119,7 +1121,7 @@ impl DesktopApp {
                 );
                 ui.add_space(4.0);
                 if draft.system_proxy_mode == SystemProxyMode::Pac {
-                    ui.label("白名单规则（通配符，分号或换行分隔；仅命中项走代理）");
+                    ui.label("白名单规则（如 github.*.com；分号或换行分隔；仅命中项走代理）");
                     if let Some(host) = probe_host(&draft.probe_url) {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(host).monospace());
@@ -1451,6 +1453,11 @@ impl eframe::App for DesktopApp {
             .as_ref()
             .is_some_and(SingleInstance::poll_activate)
         {
+            self.show_window(ctx);
+        }
+
+        #[cfg(target_os = "macos")]
+        if crate::macos_reopen::take_reopen() {
             self.show_window(ctx);
         }
 
