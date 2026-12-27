@@ -153,6 +153,35 @@ impl Settings {
         }
         rules
     }
+
+    pub fn effective_bypass_list(&self) -> Vec<String> {
+        let mut rules = normalize_bypass_list(&self.bypass_list);
+        let mut required = vec![
+            "localhost".to_owned(),
+            "localhost.".to_owned(),
+            "*.localhost".to_owned(),
+            "*.localhost.".to_owned(),
+            "*.local".to_owned(),
+            "*.local.".to_owned(),
+            "127.*".to_owned(),
+            "10.*".to_owned(),
+            "169.254.*".to_owned(),
+            "192.168.*".to_owned(),
+            "::1".to_owned(),
+            "0:0:0:0:0:0:0:1".to_owned(),
+            "<local>".to_owned(),
+        ];
+        required.extend((16..=31).map(|octet| format!("172.{octet}.*")));
+        for rule in required {
+            if !rules
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(&rule))
+            {
+                rules.push(rule);
+            }
+        }
+        rules
+    }
 }
 
 pub fn probe_host(probe_url: &str) -> Option<String> {
@@ -339,6 +368,37 @@ mod tests {
             manual.normalized().pac_whitelist,
             vec!["*.example.com".to_owned(), "example.org".to_owned()]
         );
+    }
+
+    #[test]
+    fn effective_bypass_keeps_custom_rules_and_includes_required_ranges() {
+        let settings = Settings {
+            bypass_list: vec!["custom.example;LOCALHOST".to_owned()],
+            ..Settings::default()
+        };
+        let rules = settings.effective_bypass_list();
+        for rule in [
+            "custom.example",
+            "LOCALHOST",
+            "*.local",
+            "127.*",
+            "10.*",
+            "169.254.*",
+            "172.16.*",
+            "172.31.*",
+            "192.168.*",
+            "::1",
+        ] {
+            assert!(rules.iter().any(|entry| entry == rule), "missing {rule}");
+        }
+        assert_eq!(
+            rules
+                .iter()
+                .filter(|rule| rule.eq_ignore_ascii_case("localhost"))
+                .count(),
+            1
+        );
+        assert!(!rules.iter().any(|rule| rule == "172.32.*"));
     }
 
     #[test]

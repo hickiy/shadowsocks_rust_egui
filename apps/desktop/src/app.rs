@@ -1141,7 +1141,7 @@ impl DesktopApp {
                         )
                         .changed();
                     ui.label(
-                        RichText::new("延迟测试地址会自动加入白名单且不可删除；其余规则可自由编辑。")
+                        RichText::new("本地及局域网地址优先直连；延迟测试地址自动加入白名单。")
                             .small()
                             .color(MUTED),
                     );
@@ -1155,6 +1155,11 @@ impl DesktopApp {
                                 .hint_text("localhost;127.*;10.*;172.16.*;192.168.*;<local>"),
                         )
                         .changed();
+                    ui.label(
+                        RichText::new("本地及 IPv4 局域网绕过规则会自动添加；IPv6 局域网绕过受系统限制。")
+                            .small()
+                            .color(MUTED),
+                    );
                 }
             });
             ui.add_space(10.0);

@@ -699,7 +699,7 @@ impl Actor {
                 let proxy_config = SystemProxyConfig {
                     mode,
                     http_port: ports.http,
-                    bypass: settings.bypass_list.clone(),
+                    bypass: settings.effective_bypass_list(),
                     pac_url,
                 };
                 let original = match self.params.system_proxy.snapshot() {

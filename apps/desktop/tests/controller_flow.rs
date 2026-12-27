@@ -682,12 +682,9 @@ async fn connect_and_disconnect_restores_system_proxy_and_probes() {
 
     let harness = Harness::new();
     harness.secrets.insert(profile.id, PASSWORD);
-    harness.save_config(&connect_ready_config(
-        profile.clone(),
-        socks_port,
-        http_port,
-        probe_url,
-    ));
+    let mut config = connect_ready_config(profile.clone(), socks_port, http_port, probe_url);
+    config.settings.bypass_list.clear();
+    harness.save_config(&config);
     let original = harness.proxy.snapshot().unwrap();
     let (client, _) = harness.spawn();
     let initial = wait_snapshot(&client, Duration::from_secs(2), |_| true);
@@ -713,6 +710,13 @@ async fn connect_and_disconnect_restores_system_proxy_and_probes() {
     }
     let values = harness.proxy.values();
     assert_eq!(values["ProxyEnable"], serde_json::json!(1));
+    let bypass = values["ProxyOverride"].as_str().unwrap();
+    for rule in ["localhost", "127.*", "172.16.*", "172.31.*", "192.168.*"] {
+        assert!(
+            bypass.split(';').any(|entry| entry == rule),
+            "missing {rule}"
+        );
+    }
     assert_eq!(
         values["ProxyServer"],
         serde_json::json!(format!(
@@ -825,10 +829,22 @@ async fn connect_with_default_pac_mode_replaces_existing_pac_and_restores() {
             "http=127.0.0.1:{http_port};https=127.0.0.1:{http_port}"
         ))
     );
-    assert_eq!(
-        values["ProxyOverride"],
-        serde_json::json!("localhost;127.*;10.*;172.16.*;192.168.*;<local>")
-    );
+    let bypass = values["ProxyOverride"].as_str().unwrap();
+    for rule in [
+        "localhost",
+        "127.*",
+        "10.*",
+        "172.16.*",
+        "172.31.*",
+        "192.168.*",
+        "169.254.*",
+        "::1",
+    ] {
+        assert!(
+            bypass.split(';').any(|entry| entry == rule),
+            "missing {rule}"
+        );
+    }
     assert!(harness.journal_store.load().unwrap().is_some());
 
     let script = fetch_http_url(&pac_url).await;
@@ -899,10 +915,12 @@ async fn connect_with_pac_whitelist_mode_proxies_only_matching_hosts() {
         "if (shExpMatch(host, \"127.0.0.1\") || shExpMatch(host, \"*.example.com\") || shExpMatch(host, \"example.org\")) return \"PROXY 127.0.0.1:{http_port}\";"
     )));
     assert!(
-        script.find("PROXY 127.0.0.1").unwrap() < script.find("return \"DIRECT\";").unwrap(),
+        script.find("PROXY 127.0.0.1").unwrap() < script.rfind("return \"DIRECT\";").unwrap(),
         "whitelist fallback must be DIRECT: {script}"
     );
-    assert!(!script.contains("isPlainHostName(host)"));
+    assert!(
+        script.find("if (isLocalAddress(host))").unwrap() < script.find("PROXY 127.0.0.1").unwrap()
+    );
 
     drain_events(&client);
     client.send(Command::Disconnect).unwrap();
