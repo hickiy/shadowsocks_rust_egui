@@ -1,6 +1,6 @@
 use std::{
     sync::{Arc, mpsc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use chrono::Utc;
@@ -61,6 +61,61 @@ impl ControllerClient {
     ) -> Result<ControllerEvent, mpsc::RecvTimeoutError> {
         self.event_rx.recv_timeout(timeout)
     }
+
+    /// Request shutdown and block until the controller has restored the system proxy and
+    /// stopped the local proxy. Returns `false` on failure or timeout; any unrestored proxy
+    /// state stays in the journal and is recovered on next launch.
+    pub fn shutdown_blocking(&self, timeout: Duration) -> bool {
+        if self.send(Command::Shutdown).is_err() {
+            return false;
+        }
+        let deadline = Instant::now() + timeout;
+        loop {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            match self.event_rx.recv_timeout(remaining) {
+                Ok(ControllerEvent::Exit) => return true,
+                Ok(ControllerEvent::ShutdownFailed) | Err(_) => return false,
+                Ok(_) => {}
+            }
+        }
+    }
+
+    /// Turn termination signals (Ctrl+C, SIGTERM, SIGHUP) into a regular shutdown so the
+    /// system proxy is restored instead of being left pointing at a dead local port.
+    pub fn shutdown_on_signal(&self, runtime: &tokio::runtime::Handle) {
+        let cmd_tx = self.cmd_tx.clone();
+        runtime.spawn(async move {
+            loop {
+                if let Err(err) = wait_termination_signal().await {
+                    warn!("监听退出信号失败: {err}");
+                    return;
+                }
+                info!("收到退出信号，正在恢复系统代理并退出");
+                if cmd_tx.send(Command::Shutdown).is_err() {
+                    return;
+                }
+            }
+        });
+    }
+}
+
+#[cfg(unix)]
+async fn wait_termination_signal() -> std::io::Result<()> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut term = signal(SignalKind::terminate())?;
+    let mut hup = signal(SignalKind::hangup())?;
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => result,
+        _ = term.recv() => Ok(()),
+        _ = hup.recv() => Ok(()),
+    }
+}
+
+#[cfg(not(unix))]
+async fn wait_termination_signal() -> std::io::Result<()> {
+    tokio::signal::ctrl_c().await
 }
 
 enum InternalEvent {
@@ -256,6 +311,7 @@ impl Actor {
                                 self.send_event(ControllerEvent::Exit);
                                 break;
                             }
+                            self.send_event(ControllerEvent::ShutdownFailed);
                         }
                         Some(command) => self.handle_command(command).await,
                         None => {

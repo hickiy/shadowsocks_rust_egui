@@ -191,6 +191,8 @@ pub enum ControllerEvent {
     Snapshot(Box<AppSnapshot>),
     CopyText(String),
     Exit,
+    /// `Command::Shutdown` could not finish cleanup (e.g. the system proxy could not be restored).
+    ShutdownFailed,
 }
 
 #[cfg(test)]

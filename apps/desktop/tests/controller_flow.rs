@@ -385,7 +385,7 @@ fn wait_snapshot(
                     return *snapshot;
                 }
             }
-            ControllerEvent::CopyText(_) => {}
+            ControllerEvent::CopyText(_) | ControllerEvent::ShutdownFailed => {}
             ControllerEvent::Exit => panic!("controller exited unexpectedly"),
         }
     }
@@ -1312,6 +1312,46 @@ async fn shutdown_failure_is_reported_and_retry_succeeds() {
     client.send(Command::Shutdown).unwrap();
     let exit = wait_until_exit(&client, Duration::from_secs(3));
     assert!(exit);
+    assert_eq!(harness.proxy.current().unwrap(), original);
+    assert!(harness.journal_store.load().unwrap().is_none());
+    origin.abort();
+    ss_server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn blocking_shutdown_restores_system_proxy_or_fails_fast() {
+    let ss_port = free_port();
+    let ss_server = start_ss_server(ss_port, PASSWORD).await;
+    let (origin_port, origin) = start_http_origin().await;
+    let profile = profile("BlockingShutdown", ss_port);
+    let harness = Harness::new();
+    harness.secrets.insert(profile.id, PASSWORD);
+    harness.save_config(&connect_ready_config(
+        profile.clone(),
+        free_port(),
+        free_port(),
+        format!("http://127.0.0.1:{origin_port}/"),
+    ));
+    let original = harness.proxy.snapshot().unwrap();
+
+    let (client, _) = harness.spawn();
+    wait_snapshot(&client, Duration::from_secs(2), |_| true);
+    client.send(Command::Connect { id: profile.id }).unwrap();
+    wait_snapshot(&client, Duration::from_secs(3), |snapshot| {
+        snapshot.connection.is_connected()
+    });
+    assert_ne!(harness.proxy.current().unwrap(), original);
+
+    harness.proxy.set_restore_failure(Some("模拟退出恢复失败"));
+    drain_events(&client);
+    let started = Instant::now();
+    assert!(!client.shutdown_blocking(Duration::from_secs(10)));
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(harness.journal_store.load().unwrap().is_some());
+
+    harness.proxy.set_restore_failure(None);
+    drain_events(&client);
+    assert!(client.shutdown_blocking(Duration::from_secs(5)));
     assert_eq!(harness.proxy.current().unwrap(), original);
     assert!(harness.journal_store.load().unwrap().is_none());
     origin.abort();

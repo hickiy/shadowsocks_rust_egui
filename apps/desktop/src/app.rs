@@ -23,6 +23,7 @@ use crate::{
 
 const BUNDLED_CJK_FONT: &[u8] = include_bytes!("../../../assets/NotoSansSC-VF.ttf");
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const EXIT_CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 const RED: Color32 = Color32::from_rgb(248, 113, 113);
 const GREEN: Color32 = Color32::from_rgb(74, 222, 128);
@@ -253,6 +254,7 @@ impl DesktopApp {
                     self.allow_close = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
+                ControllerEvent::ShutdownFailed => self.exit_requested = false,
             }
         }
     }
@@ -1546,6 +1548,16 @@ impl eframe::App for DesktopApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Exits that bypass `request_shutdown` (e.g. Cmd+Q / logout on macOS) must still
+        // restore the system proxy before the process ends.
+        if !self.allow_close {
+            info!("应用即将退出，正在恢复系统代理");
+            if self.controller.shutdown_blocking(EXIT_CLEANUP_TIMEOUT) {
+                info!("系统代理已恢复");
+            } else {
+                warn!("退出前未能完成系统代理恢复，将在下次启动时自动恢复");
+            }
+        }
         info!("桌面窗口已关闭");
     }
 }
@@ -1616,6 +1628,7 @@ pub fn run_app(
                 &runtime,
                 wake,
             );
+            controller.shutdown_on_signal(&runtime);
             Ok(Box::new(DesktopApp::new(cc, controller, single_instance)))
         }),
     )
