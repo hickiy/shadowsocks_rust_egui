@@ -4150,7 +4150,7 @@ dependencies = [
 
 [[package]]
 name = "ss-client"
-version = "0.3.1"
+version = "0.3.4"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4175,7 +4175,7 @@ dependencies = [
 
 [[package]]
 name = "ss-client-core"
-version = "0.3.1"
+version = "0.3.4"
 dependencies = [
  "chrono",
  "serde",
@@ -4187,7 +4187,7 @@ dependencies = [
 
 [[package]]
 name = "ss-client-engine"
-version = "0.3.1"
+version = "0.3.4"
 dependencies = [
  "aws-lc-sys",
  "reqwest",
@@ -4202,7 +4202,7 @@ dependencies = [
 
 [[package]]
 name = "ss-client-platform"
-version = "0.3.1"
+version = "0.3.4"
 dependencies = [
  "keyring",
  "serde",

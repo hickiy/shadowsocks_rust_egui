@@ -20,7 +20,17 @@ fi
 
 ARCH_LABEL="${MACOS_ARCH:-$(uname -m)}"
 DIST_DIR="$ROOT/dist"
-BUILD_DIR="$DIST_DIR/macos-build"
+# 中间产物放在临时目录，dist 仅保留 DMG 及其校验文件
+BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ss-client-build.XXXXXX")"
+MOUNT_POINT=""
+cleanup() {
+    if [[ -n "$MOUNT_POINT" ]]; then
+        hdiutil detach "$MOUNT_POINT" -quiet >/dev/null 2>&1 || true
+        rmdir "$MOUNT_POINT" >/dev/null 2>&1 || true
+    fi
+    rm -rf "$BUILD_DIR"
+}
+trap cleanup EXIT
 APP_DIR="$BUILD_DIR/${APP_NAME}.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
@@ -48,7 +58,6 @@ if [[ ! -x "$BIN_PATH" ]]; then
 fi
 
 echo "==> 生成 App 包"
-rm -rf "$APP_DIR" "$ICONSET_DIR"
 mkdir -p "$CONTENTS_DIR/MacOS" "$RESOURCES_DIR" "$ICONSET_DIR"
 cp "$BIN_PATH" "$CONTENTS_DIR/MacOS/$EXECUTABLE"
 chmod 755 "$CONTENTS_DIR/MacOS/$EXECUTABLE"
@@ -120,32 +129,30 @@ codesign --verify --deep --strict --verbose=2 "$APP_DIR"
 
 echo "==> 生成 DMG 安装镜像"
 STAGING_DIR="$BUILD_DIR/dmg"
-DMG_PATH="$DIST_DIR/${EXECUTABLE}-${VERSION}-macos-${ARCH_LABEL}.dmg"
-rm -rf "$STAGING_DIR"
-mkdir -p "$STAGING_DIR"
+DMG_NAME="${EXECUTABLE}-${VERSION}-macos-${ARCH_LABEL}.dmg"
+DMG_PATH="$DIST_DIR/$DMG_NAME"
+rm -rf "$DIST_DIR"
+mkdir -p "$STAGING_DIR" "$DIST_DIR"
 ditto "$APP_DIR" "$STAGING_DIR/${APP_NAME}.app"
 ln -s /Applications "$STAGING_DIR/Applications"
-rm -f "$DMG_PATH"
 hdiutil create -volname "$APP_NAME" -srcfolder "$STAGING_DIR" -ov -format UDZO "$DMG_PATH" >/dev/null
 hdiutil verify "$DMG_PATH" >/dev/null
 
-echo "==> 导出可直接安装的 App"
-DIST_APP="$DIST_DIR/${APP_NAME}.app"
-rm -rf "$DIST_APP"
-ditto "$APP_DIR" "$DIST_APP"
-
 echo "==> 验证安装镜像"
 MOUNT_POINT="$(mktemp -d "${TMPDIR:-/tmp}/ss-client-dmg.XXXXXX")"
-trap 'hdiutil detach "$MOUNT_POINT" -quiet >/dev/null 2>&1 || true; rmdir "$MOUNT_POINT" >/dev/null 2>&1 || true' EXIT
 hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MOUNT_POINT" >/dev/null
 test -d "$MOUNT_POINT/${APP_NAME}.app"
 test -L "$MOUNT_POINT/Applications"
 codesign --verify --deep --strict "$MOUNT_POINT/${APP_NAME}.app"
 hdiutil detach "$MOUNT_POINT" -quiet >/dev/null
 rmdir "$MOUNT_POINT"
-trap - EXIT
+MOUNT_POINT=""
+
+echo "==> 生成 SHA-256 校验"
+CHECKSUM_PATH="$DMG_PATH.sha256"
+(cd "$DIST_DIR" && shasum -a 256 "$DMG_NAME" > "$CHECKSUM_PATH")
 
 echo
 echo "打包完成:"
-echo "  应用:   $DIST_APP"
 echo "  安装包: $DMG_PATH"
+echo "  校验:   $CHECKSUM_PATH"

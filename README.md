@@ -98,7 +98,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-上述命令在 Windows / macOS 终端中通用（macOS 使用 `sh` / `zsh` 语法即可）。发布二进制分别位于 `target\release\ss-client.exe`（Windows）与 `target/release/ss-client`（macOS）。便携发布包包含二进制、`README.md`、`LICENSE` 与字体许可证 `licenses/OFL-NotoSansSC.txt`；macOS 提供 `.app` 与 DMG 打包脚本（ad-hoc 签名），尚未提供 Developer ID 签名与公证。
+上述命令在 Windows / macOS 终端中通用（macOS 使用 `sh` / `zsh` 语法即可）。发布二进制分别位于 `target\release\ss-client.exe`（Windows）与 `target/release/ss-client`（macOS）。Windows 发布产物为单个 exe；macOS 提供 `.app` 与 DMG 打包脚本（ad-hoc 签名），尚未提供 Developer ID 签名与公证。
 
 ### macOS 安装包
 
@@ -108,10 +108,10 @@ cargo test --workspace
 ./scripts/package-macos.sh
 ```
 
-脚本会构建 release 二进制、生成 `AppIcon.icns` 与带版本信息的 `SS Client.app`、进行 ad-hoc 签名，并生成 DMG 安装镜像（内含 `SS Client.app` 与指向 `/Applications` 的快捷方式），最后验证镜像可挂载且签名有效。产物位于 `dist/`：
+脚本会构建 release 二进制、生成 `AppIcon.icns` 与带版本信息的 `SS Client.app`、进行 ad-hoc 签名，并生成 DMG 安装镜像（内含 `SS Client.app` 与指向 `/Applications` 的快捷方式），最后验证镜像可挂载且签名有效。中间产物位于临时目录，`dist/` 仅包含：
 
-- `dist/SS Client.app`：可直接复制到 `/Applications`。
 - `dist/ss-client-<版本>-macos-<架构>.dmg`：打开后将 `SS Client.app` 拖入“应用程序”即可安装。
+- `dist/ss-client-<版本>-macos-<架构>.dmg.sha256`：SHA-256 校验文件。
 
 可通过 `MACOS_TARGET=aarch64-apple-darwin`、`MACOS_ARCH=arm64` 显式指定构建目标与命名；`SKIP_BUILD=1` 可复用已有 release 二进制。
 
@@ -123,7 +123,7 @@ cargo test --workspace
 .\scripts\package-windows.ps1
 ```
 
-脚本会构建 release exe，并生成包含 exe、`README.md`、`LICENSE` 与字体许可证的 ZIP 包及 SHA-256 校验文件，产物位于 `dist/`。推送与 workspace 版本一致的 `v*` 标签会由 GitHub Actions 构建 Windows ZIP 与 macOS DMG、生成统一校验清单，并创建包含自动生成发布说明的正式 GitHub Release。
+脚本会构建 release exe，并在 `dist/` 中仅输出 `ss-client-<版本>-windows-x86_64.exe` 及其 SHA-256 校验文件 `ss-client-<版本>-windows-x86_64.exe.sha256`。推送与 workspace 版本一致的 `v*` 标签会由 GitHub Actions 构建 Windows exe 与 macOS DMG，并连同各自的 `.sha256` 校验文件创建包含自动生成发布说明的正式 GitHub Release。
 
 ## 使用
 

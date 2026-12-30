@@ -33,28 +33,20 @@ if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
     throw "Release executable not found: $binary"
 }
 
+# dist 仅保留本次产出的可执行文件及其校验文件
 $dist = Join-Path $root "dist"
-New-Item -ItemType Directory -Path $dist -Force | Out-Null
-$packageDir = Join-Path ([System.IO.Path]::GetTempPath()) ("ss-client-release-" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $packageDir | Out-Null
-
-try {
-    Copy-Item -LiteralPath $binary -Destination $packageDir
-    Copy-Item -LiteralPath (Join-Path $root "README.md") -Destination $packageDir
-    Copy-Item -LiteralPath (Join-Path $root "LICENSE") -Destination $packageDir
-    Copy-Item -LiteralPath (Join-Path $root "assets\OFL-NotoSansSC.txt") -Destination $packageDir
-
-    $archive = Join-Path $dist "ss-client-$version-windows-x86_64.zip"
-    Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $archive -Force
-
-    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    $checksum = Join-Path $dist ((Split-Path -Leaf $archive) + ".sha256")
-    $checksumLine = "{0}  {1}`n" -f $hash, (Split-Path -Leaf $archive)
-    [System.IO.File]::WriteAllText($checksum, $checksumLine, [System.Text.Encoding]::ASCII)
-
-    Write-Output "Package:  $archive"
-    Write-Output "Checksum: $checksum"
+if (Test-Path -LiteralPath $dist) {
+    Remove-Item -LiteralPath $dist -Recurse -Force
 }
-finally {
-    Remove-Item -LiteralPath $packageDir -Recurse -Force
-}
+New-Item -ItemType Directory -Path $dist | Out-Null
+
+$executable = Join-Path $dist "ss-client-$version-windows-x86_64.exe"
+Copy-Item -LiteralPath $binary -Destination $executable
+
+$hash = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash.ToLowerInvariant()
+$checksum = "$executable.sha256"
+$checksumLine = "{0}  {1}`n" -f $hash, (Split-Path -Leaf $executable)
+[System.IO.File]::WriteAllText($checksum, $checksumLine, [System.Text.Encoding]::ASCII)
+
+Write-Output "Executable: $executable"
+Write-Output "Checksum:   $checksum"
